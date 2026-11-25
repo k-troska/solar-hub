@@ -1,0 +1,31 @@
+services:
+  solar-hub:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: solar-hub
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./config.yml:/config/config.yml:ro,Z
+      - ./data:/data:Z
+    environment:
+      SOLAR_HUB_HOST: "0.0.0.0"
+      SOLAR_HUB_PORT: "8000"
+
+  solar-hub-mcp:
+    build:
+      context: ../solar-hub-mcp
+      dockerfile: Containerfile
+    container_name: solar-hub-mcp
+    restart: unless-stopped
+    depends_on:
+      - solar-hub
+    ports:
+      - "127.0.0.1:8767:8767"
+    environment:
+      SOLAR_HUB_MCP_TRANSPORT: "streamable-http"
+      SOLAR_HUB_MCP_HOST: "0.0.0.0"
+      SOLAR_HUB_MCP_PORT: "8767"
+      SOLAR_HUB_API_URL: "http://solar-hub:8000"

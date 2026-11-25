@@ -1,0 +1,6 @@
+target/
+.git/
+data/
+logs/
+config.yml
+.env

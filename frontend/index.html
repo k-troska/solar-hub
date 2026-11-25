@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar Hub — Energy & Forecast</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Solar Hub</h1>
+        <p class="subtitle" id="system-meta">Loading system status...</p>
+      </div>
+      <div class="header-badges">
+        <span class="pill" id="sigen-status-pill">Sigen: ...</span>
+        <span class="pill" id="write-mode-pill">Read-Only</span>
+        <a href="/export/report.html" class="btn btn-secondary">Export HTML Report</a>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="live">Live Energy</button>
+      <button class="tab" data-tab="forecast">Solar Forecast</button>
+      <button class="tab" data-tab="registers">Sigen Registers</button>
+    </nav>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- TAB 1: LIVE ENERGY -->
+    <section id="tab-live" class="tab-panel active">
+      <div id="alarm-banner" class="banner banner-err hidden"></div>
+
+      <div class="flow-grid">
+        <div class="card metric-card">
+          <div class="metric-label">Solar PV</div>
+          <div class="metric-value" id="pv-power">— kW</div>
+          <div class="metric-sub" id="pv-daily">Today: — kWh</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-label">Battery ESS</div>
+          <div class="metric-value" id="batt-power">— kW</div>
+          <div class="metric-sub" id="batt-soc">SOC: — %</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-label">Grid Meter</div>
+          <div class="metric-value" id="grid-power">— kW</div>
+          <div class="metric-sub" id="grid-status">—</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-label">House Load</div>
+          <div class="metric-value" id="house-load">— kW</div>
+          <div class="metric-sub" id="load-daily">Today: — kWh</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Battery &amp; EMS</h2>
+          <div class="kv-list" id="battery-details"></div>
+        </div>
+        <div class="card">
+          <h2>3-Phase AC &amp; PV Strings</h2>
+          <div class="kv-list" id="grid-pv-details"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SOLAR FORECAST -->
+    <section id="tab-forecast" class="tab-panel">
+      <div class="kpi-grid" id="forecast-kpis"></div>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Update Weather &amp; PV Forecast</h2>
+          <form id="forecast-form">
+            <div class="field">
+              <label for="forecast-date">Target Date</label>
+              <input type="date" id="forecast-date" required />
+            </div>
+            <div class="field">
+              <label for="forecast-calc">Calculator</label>
+              <select id="forecast-calc">
+                <option value="all">All Calculators</option>
+                <option value="pvlib_irradiance">pvlib_irradiance</option>
+                <option value="pvlib_irradiance_custom">pvlib_irradiance_custom</option>
+                <option value="forecast_solar">forecast_solar</option>
+                <option value="simple_cloud">simple_cloud</option>
+              </select>
+            </div>
+            <button type="submit" class="btn">Fetch &amp; Update Forecast</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Save Real Production</h2>
+          <form id="real-form">
+            <div class="field">
+              <label for="real-date">Production Date</label>
+              <input type="date" id="real-date" required />
+            </div>
+            <div class="field">
+              <label for="real-kwh">Actual Energy (kWh)</label>
+              <input type="number" id="real-kwh" step="0.01" min="0" required />
+            </div>
+            <div class="field">
+              <label for="real-notes">Notes (optional)</label>
+              <input type="text" id="real-notes" placeholder="Inverter reading" />
+            </div>
+            <button type="submit" class="btn">Save Real Data</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Algorithm Comparison</h2>
+        <div class="table-wrap">
+          <table id="algo-table">
+            <thead>
+              <tr><th>Algorithm</th><th>Days</th><th>Total Pred</th><th>Paired Pred / Actual</th><th>MAE</th><th>Mean Accuracy</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Daily History</h2>
+        <div class="table-wrap">
+          <table id="days-table">
+            <thead>
+              <tr><th>Date</th><th>Cloud</th><th>pvlib_irradiance</th><th>pvlib_custom</th><th>forecast_solar</th><th>Actual</th><th>Accuracy</th><th>Action</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SIGEN REGISTERS -->
+    <section id="tab-registers" class="tab-panel">
+      <div class="card">
+        <div class="filter-bar">
+          <input type="text" id="reg-search" placeholder="Search 279 Sigen registers by name, identifier, or address..." />
+          <select id="reg-category">
+            <option value="">All Categories</option>
+            <option value="plant_running_info">plant_running_info</option>
+            <option value="plant_settings">plant_settings</option>
+            <option value="inverter_running_info">inverter_running_info</option>
+            <option value="inverter_settings">inverter_settings</option>
+            <option value="charger_running_info">charger_running_info</option>
+            <option value="charger_settings">charger_settings</option>
+          </select>
+          <select id="reg-perm">
+            <option value="">All Permissions</option>
+            <option value="RO">RO</option>
+            <option value="RW">RW</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table id="reg-table">
+            <thead>
+              <tr><th>Addr</th><th>Slave</th><th>Identifier</th><th>Name</th><th>Perm</th><th>Type</th><th>Gain</th><th>Unit</th><th>Live Value</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

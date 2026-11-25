@@ -1,0 +1,54 @@
+# AGENTS.md
+
+This document is the project-level operating guide for `solar-hub` contributors and AI agents.
+
+## Mission & Architecture
+`solar-hub` is a unified Rust service that combines:
+1. **Sigenergy Modbus TCP Gateway** (`src/sigen/`): Single serialized connection to the inverter (`tokio::sync::Mutex`, inter-frame pacing, short-TTL cache) exposing all 279 registers in `assets/sigen_register_map.json`.
+2. **Solar PV Forecasting Engine** (`src/forecast/`): Pure-Rust NOAA solar position, Haurwitz/Erbs clear-sky, Hay-Davies POA transposition, Faiman cell temperature, and PVWatts DC power, paired with Open-Meteo and Forecast.Solar APIs.
+3. **Dual Database Layer** (`src/db/`): Runtime-selectable SQLite or PostgreSQL via `sqlx` with SHA-256 `content_hash` snapshot deduplication.
+4. **HTTP API, Scheduler & Embedded Web UI** (`src/api/`, `frontend/`): `axum` REST server, background fetch/production scheduler, and zero-build vanilla HTML/CSS/JS dashboard.
+
+## Primary Files
+- `Cargo.toml` & `VERSION`: Package metadata and authoritative SemVer version.
+- `src/config.rs`: YAML + environment variable configuration (`SOLAR_HUB_*`).
+- `src/sigen/`: `constants.rs`, `decoder.rs`, `registry.rs`, `modbus.rs`, `gateway.rs`.
+- `src/db/`: `mod.rs`, `models.rs`, `sqlite.rs`, `postgres.rs`.
+- `src/forecast/`: `astronomy.rs`, `physics.rs`, `calculators.rs`, `services.rs`, `engine.rs`, `report.rs`.
+- `src/api/mod.rs` & `frontend/`: HTTP endpoints, embedded assets, and background scheduler.
+- `Containerfile`, `compose.yaml`, `deploy/podman/`, `.github/workflows/container.yml`.
+
+## Version Control & Semantic Versioning 2.0.0
+All changes must adhere to [Semantic Versioning 2.0.0](https://semver.org/) (`MAJOR.MINOR.PATCH`).
+The version is maintained in **both** `Cargo.toml` (`version = "..."`) and `VERSION`, and enforced by `version_tests::cargo_and_version_file_match_semver` in `src/lib.rs`.
+
+### Version Bump Rules
+1. **MAJOR (`X.0.0`)**:
+   - Breaking changes to HTTP API endpoints, JSON response schemas, or CLI subcommands/flags.
+   - Breaking database schema changes that require manual migration.
+2. **MINOR (`0.X.0` / `X.Y.0`)**:
+   - Backwards-compatible new features (new API endpoints, calculators, forecast providers, or CLI options).
+   - New Sigen register mappings or guarded control actions.
+3. **PATCH (`0.1.X` / `X.Y.Z`)**:
+   - Backwards-compatible bug fixes, performance improvements, test additions, or documentation updates.
+
+### Version Update Procedure
+1. Update `version = "X.Y.Z"` in `Cargo.toml`.
+2. Update `VERSION` to `X.Y.Z`.
+3. Run `cargo test --offline version_tests` (or `cargo test --locked`).
+4. Tag releases as `vX.Y.Z` so `.github/workflows/container.yml` publishes matching GHCR image tags.
+
+## Sigen Write-Safety Invariants
+- `sigen.allow_writes` **must default to `false`**. When `false`, all Modbus write/control paths must return `AppError::WritesDisabled` (`403 Forbidden`) without sending `0x06`/`0x10` frames.
+- `sigen.allow_dangerous_writes` **must default to `false`**. Start/Stop registers (`40000`, `40500`, `41000`, `42000`) must remain blocked unless both `allow_writes` and `allow_dangerous_writes` are explicitly enabled.
+- Never allow `RO` registers to be written.
+
+## Public Repository Privacy Rules
+- Never commit personal RFC 1918 LAN IPs, personal domains, real home coordinates, usernames, emails, secrets, `config.yml`, `.db` files, or copyrighted vendor PDFs.
+- Use RFC 5737 documentation IPs (`192.0.2.x`) and `UTC` / generic coordinates in examples and defaults.
+
+## Validation Commands & Checklist
+- Run full test suite: `cargo test --locked`
+- Build container: `podman build -t localhost/solar-hub:latest .`
+- Confirm `Cargo.toml` and `VERSION` match and `version_tests` pass.
+- Confirm no private data or `config.yml` is staged before committing.

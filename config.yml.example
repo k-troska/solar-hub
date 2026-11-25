@@ -1,0 +1,45 @@
+location:
+  latitude: 50.0
+  longitude: 10.0
+  timezone: UTC
+
+pv_system:
+  capacity_kw: 5.0
+  surface_tilt: 35.0
+  surface_azimuth: 180.0
+
+database:
+  # SQLite (default, relative paths resolve against config.yml directory)
+  url: sqlite:///data/sigen_energy.db
+  # PostgreSQL example:
+  # url: postgresql://solar_hub:password@localhost:5432/solar_hub
+
+sigen:
+  enabled: true
+  host: 192.0.2.10
+  port: 502
+  plant_slave_id: 247
+  inverter_slave_id: 1
+  timeout_ms: 5000
+  inter_frame_delay_ms: 35
+  cache_ttl_secs: 3
+  # Safety: writes to inverter are disabled by default
+  allow_writes: false
+  allow_dangerous_writes: false
+
+server:
+  host: 127.0.0.1
+  port: 8000
+  # Optional external frontend directory override
+  # frontend_dir: /opt/solar-hub/frontend
+
+scheduler:
+  enabled: true
+  forecast_interval_secs: 3600
+  days_ahead: 1
+  capture_daily_production: true
+  # Set > 0 (e.g., 300) to persist periodic Sigen telemetry snapshots
+  telemetry_snapshot_interval_secs: 0
+
+logging:
+  level: info

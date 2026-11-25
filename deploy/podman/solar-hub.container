@@ -1,0 +1,23 @@
+[Unit]
+Description=Solar Hub (Sigenergy Modbus Gateway, Forecast Engine & Web UI)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/solar-hub:latest
+ContainerName=solar-hub
+Network=solar-hub.network
+AddHost=host.containers.internal:host-gateway
+Environment=SOLAR_HUB_CONFIG=/config/config.yml
+Environment=SOLAR_HUB_HOST=0.0.0.0
+Environment=SOLAR_HUB_PORT=8000
+Volume=/etc/solar-hub/config.yml:/config/config.yml:ro,Z
+Volume=/var/lib/solar-hub:/data:Z
+PublishPort=127.0.0.1:8000:8000
+
+[Service]
+Restart=always
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target default.target
