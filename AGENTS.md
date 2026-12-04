@@ -9,6 +9,7 @@ This document is the project-level operating guide for `solar-hub` contributors 
 3. **Dual Database Layer** (`src/db/`): Runtime-selectable SQLite or PostgreSQL via `sqlx` with SHA-256 `content_hash` snapshot deduplication.
 4. **HTTP API, Scheduler & Embedded Web UI** (`src/api/`, `frontend/`): `axum` REST server, background fetch/production scheduler, and zero-build vanilla HTML/CSS/JS dashboard.
 5. **Intraday Nowcast** (`src/nowcast/`): Self-contained, removable module — `GET /api/nowcast` estimates the day's PV total as *telemetry observed so far + daily forecast × remaining GTI shape* (zero fitted parameters; validated against the 2026-11/12 dataset, MAE 1.11 kWh @13:00 vs 2.81 for the raw pvlib forecast). Pure math functions, no schema changes; see the removal checklist in `src/nowcast/mod.rs`. Surfaced in the dashboard as the "Today's PV estimate" card on the Live Energy tab (`frontend/`, 60 s refresh).
+6. **Frontend mock server** (`tools/frontend_mock_server.py`): Dev-only tool — serves `frontend/` with mocked `/api/*` responses (`--mode happy|final|null|dark`) so dashboard changes can be visually tested without a live inverter/DB.
 
 ## Primary Files
 - `Cargo.toml` & `VERSION`: Package metadata and authoritative SemVer version.
