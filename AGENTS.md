@@ -8,7 +8,7 @@ This document is the project-level operating guide for `solar-hub` contributors 
 2. **Solar PV Forecasting Engine** (`src/forecast/`): Pure-Rust NOAA solar position, Haurwitz/Erbs clear-sky, Hay-Davies POA transposition, Faiman cell temperature, and PVWatts DC power, paired with Open-Meteo and Forecast.Solar APIs.
 3. **Dual Database Layer** (`src/db/`): Runtime-selectable SQLite or PostgreSQL via `sqlx` with SHA-256 `content_hash` snapshot deduplication.
 4. **HTTP API, Scheduler & Embedded Web UI** (`src/api/`, `frontend/`): `axum` REST server, background fetch/production scheduler, and zero-build vanilla HTML/CSS/JS dashboard.
-5. **Intraday Nowcast** (`src/nowcast/`): Self-contained, removable module — `GET /api/nowcast` estimates the day's PV total as *telemetry observed so far + daily forecast × remaining GTI shape* (zero fitted parameters; validated against the 2026-11/12 dataset, MAE 1.11 kWh @13:00 vs 2.81 for the raw pvlib forecast). Pure math functions, no schema changes; see the removal checklist in `src/nowcast/mod.rs`.
+5. **Intraday Nowcast** (`src/nowcast/`): Self-contained, removable module — `GET /api/nowcast` estimates the day's PV total as *telemetry observed so far + daily forecast × remaining GTI shape* (zero fitted parameters; validated against the 2026-11/12 dataset, MAE 1.11 kWh @13:00 vs 2.81 for the raw pvlib forecast). Pure math functions, no schema changes; see the removal checklist in `src/nowcast/mod.rs`. Surfaced in the dashboard as the "Today's PV estimate" card on the Live Energy tab (`frontend/`, 60 s refresh).
 
 ## Primary Files
 - `Cargo.toml` & `VERSION`: Package metadata and authoritative SemVer version.
