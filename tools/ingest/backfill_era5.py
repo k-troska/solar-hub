@@ -32,11 +32,11 @@ running; writes are short transactions with a busy timeout.
 
 Usage:
     python3 backfill_era5.py --db /var/lib/solar-hub/sigen_energy.db \
-        --api-url https://solar.local.ktroska.pl \
+        --api-url https://192.0.2.1 \
         --start 2024-01-01 --end 2024-01-31
     # or fully offline of the API config:
-    python3 backfill_era5.py --db ... --lat 52.730833 --lon 15.238333 \
-        --tz Europe/Warsaw --tilt 40 --azimuth 225 --start ... --end ...
+    python3 backfill_era5.py --db ... --lat 0.0 --lon 0.0 \
+        --tz UTC --tilt 40 --azimuth 225 --start ... --end ...
 
 Flags: --dry-run (fetch+hash, no writes), --overwrite (replace existing rows),
 --limit N, --sleep SECS between calls.
