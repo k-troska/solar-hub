@@ -104,6 +104,58 @@ async function loadLiveTelemetry() {
   }
 }
 
+async function loadNowcast() {
+  try {
+    const res = await fetch('/api/nowcast');
+    if (!res.ok) return;
+    const d = await res.json();
+    const valEl = document.getElementById('nowcast-value');
+    const subEl = document.getElementById('nowcast-sub');
+    const obsEl = document.getElementById('nowcast-bar-observed');
+    const remEl = document.getElementById('nowcast-bar-remaining');
+    const badge = document.getElementById('nowcast-badge');
+
+    if (d.nowcast_kwh == null) {
+      valEl.textContent = '— kWh';
+      subEl.textContent = d.reason || 'No estimate available';
+      obsEl.style.width = '0%';
+      remEl.style.width = '0%';
+      badge.textContent = 'n/a';
+      badge.className = 'pill';
+      return;
+    }
+
+    const total = d.nowcast_kwh;
+    const observed = d.observed_kwh ?? 0;
+    const remaining = Math.max(total - observed, 0);
+    valEl.textContent = `${total.toFixed(2)} kWh`;
+
+    const hhmm = (d.as_of || '').slice(11, 16);
+    const anchor = d.daily_forecast_kwh ? d.daily_forecast_kwh[d.algorithm] : null;
+    subEl.textContent =
+      `as of ${hhmm} · observed ${observed.toFixed(2)} kWh` +
+      (anchor != null ? ` · anchor ${d.algorithm}: ${anchor.toFixed(2)} kWh/day` : '') +
+      (remaining > 0.005
+        ? ` · +${remaining.toFixed(2)} kWh forecast remainder`
+        : ' · day complete');
+
+    if (total > 0.005) {
+      const obsPct = Math.min((observed / total) * 100, 100);
+      obsEl.style.width = `${obsPct.toFixed(1)}%`;
+      remEl.style.width = `${Math.max(100 - obsPct, 0).toFixed(1)}%`;
+    } else {
+      obsEl.style.width = '0%';
+      remEl.style.width = '0%';
+    }
+
+    const done = observed >= total - 0.005;
+    badge.textContent = done ? 'final' : 'live';
+    badge.className = 'pill' + (done ? ' ok' : '');
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 async function loadReport() {
   try {
     const res = await fetch('/api/report');
@@ -236,6 +288,8 @@ window.readReg = async function (identifier, btn) {
 
 loadHealth();
 loadLiveTelemetry();
+loadNowcast();
 loadReport();
 setInterval(loadLiveTelemetry, 5000);
 setInterval(loadHealth, 15000);
+setInterval(loadNowcast, 60000);
