@@ -3,12 +3,23 @@ use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
 
+use tracing::warn;
+
 use crate::config::{LocationConfig, PVSystemConfig};
 use crate::db::models::WeatherHourInput;
 use crate::error::{AppError, AppResult};
 
 pub const OPEN_METEO_URL: &str = "https://api.open-meteo.com/v1/forecast";
 pub const FORECAST_SOLAR_URL: &str = "https://api.forecast.solar/estimate";
+/// Max days to request per Forecast.Solar call (today + up to 7 ahead).
+///
+/// The DB layer (`save_forecast_solar`) persists every date contained in the
+/// response payload, so pre-fetching future days on each hourly run means a
+/// single-day API outage no longer creates permanent gaps in the forecast
+/// archive (the API cannot serve past dates - see doc.forecast.solar).
+/// The public (keyless) tier may serve fewer days; if the `limit` parameter
+/// is rejected we transparently retry with the plain URL.
+pub const FORECAST_SOLAR_LIMIT_DAYS: u8 = 8;
 
 pub async fn fetch_open_meteo(
     client: &Client,
@@ -102,19 +113,30 @@ pub async fn fetch_open_meteo(
     Ok(out)
 }
 
-pub async fn fetch_forecast_solar(
-    client: &Client,
+/// Build a Forecast.Solar estimate URL.
+///
+/// Compass azimuth is translated to the API convention (-180..180, 0 = south)
+/// exactly as before: `rem_euclid(360) - 180`. `limit_days: None` omits the
+/// `limit` query parameter (plain today+tomorrow call).
+pub fn forecast_solar_url(
     location: &LocationConfig,
     pv: &PVSystemConfig,
-) -> AppResult<Value> {
+    limit_days: Option<u8>,
+) -> String {
     let fs_az = (pv.surface_azimuth.rem_euclid(360.0)) - 180.0;
-    let url = format!(
+    let base = format!(
         "{FORECAST_SOLAR_URL}/{:.6}/{:.6}/{}/{}/{}",
         location.latitude, location.longitude, pv.surface_tilt, fs_az, pv.capacity_kw
     );
+    match limit_days {
+        Some(days) => format!("{base}?limit={}", days.clamp(1, 8)),
+        None => base,
+    }
+}
 
+async fn fetch_forecast_solar_url(client: &Client, url: &str) -> AppResult<Value> {
     let resp = client
-        .get(&url)
+        .get(url)
         .timeout(Duration::from_secs(15))
         .send()
         .await
@@ -136,4 +158,67 @@ pub async fn fetch_forecast_solar(
         .get("result")
         .cloned()
         .ok_or_else(|| AppError::External("Forecast.Solar payload missing 'result'".to_string()))
+}
+
+pub async fn fetch_forecast_solar(
+    client: &Client,
+    location: &LocationConfig,
+    pv: &PVSystemConfig,
+) -> AppResult<Value> {
+    let limited = forecast_solar_url(location, pv, Some(FORECAST_SOLAR_LIMIT_DAYS));
+    match fetch_forecast_solar_url(client, &limited).await {
+        Ok(result) => Ok(result),
+        Err(e) => {
+            warn!(
+                "Forecast.Solar prefetch (limit={FORECAST_SOLAR_LIMIT_DAYS}) failed ({e}); \
+                 retrying without limit"
+            );
+            let plain = forecast_solar_url(location, pv, None);
+            fetch_forecast_solar_url(client, &plain).await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{LocationConfig, PVSystemConfig};
+
+    fn loc() -> LocationConfig {
+        LocationConfig {
+            latitude: 49.500000,
+            longitude: 10.500000,
+            timezone: "Europe/Warsaw".to_string(),
+        }
+    }
+
+    fn pv() -> PVSystemConfig {
+        PVSystemConfig {
+            capacity_kw: 6.37,
+            surface_tilt: 40.0,
+            surface_azimuth: 225.0,
+        }
+    }
+
+    #[test]
+    fn converts_compass_azimuth_and_appends_limit() {
+        let url = forecast_solar_url(&loc(), &pv(), Some(8));
+        assert_eq!(
+            url,
+            "https://api.forecast.solar/estimate/49.500000/10.500000/40/45/6.37?limit=8"
+        );
+    }
+
+    #[test]
+    fn clamps_limit_to_documented_api_range() {
+        assert!(forecast_solar_url(&loc(), &pv(), Some(99)).ends_with("?limit=8"));
+        assert!(forecast_solar_url(&loc(), &pv(), Some(0)).ends_with("?limit=1"));
+    }
+
+    #[test]
+    fn plain_url_has_no_query_string() {
+        let url = forecast_solar_url(&loc(), &pv(), None);
+        assert!(url.starts_with("https://api.forecast.solar/estimate/"));
+        assert!(!url.contains('?'));
+    }
 }
