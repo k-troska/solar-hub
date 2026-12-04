@@ -277,6 +277,9 @@ async fn test_nowcast_endpoint_smoke() {
     db.save_pv_prediction(wx_id, "pvlib_irradiance_custom", 3.0)
         .await
         .unwrap();
+    // Note: predictions are NOT read from pv_forecast_energy — the service
+    // recalculates them live from the stored weather (same as /api/report).
+    // The row above is intentionally unused; kept to prove no dependence.
 
     // Three telemetry samples over the last two minutes at 2 kW.
     let now = chrono::Utc::now();

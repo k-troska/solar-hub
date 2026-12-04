@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
-use crate::db::Database;
 use crate::error::{AppError, AppResult};
+use crate::forecast::SolarEngine;
 use crate::forecast::astronomy::parse_tz;
 
 use super::model::{NowcastHourDetail, NowcastResponse};
@@ -174,7 +174,7 @@ pub fn compute_nowcast(
     let Some(pred) = daily_pred else {
         return (
             None,
-            Some("no stored daily forecast for the requested calculator"),
+            Some("no daily forecast available for the requested calculator"),
         );
     };
     if shares.day <= 0.0 {
@@ -210,10 +210,10 @@ fn hourly_observed(
 /// Build the full nowcast response for `day`.
 ///
 /// - `today` is the caller's notion of the current local date (site tz).
-/// - `algorithm` selects which stored calculator prediction anchors the
-///   estimate; it must match a key in `DayRecord.predictions`.
+/// - `algorithm` selects which calculator prediction anchors the
+///   estimate; it must match a key in the recalculated `DayRecord.predictions`.
 pub async fn build_nowcast(
-    db: &Database,
+    engine: &SolarEngine,
     timezone: &str,
     today: NaiveDate,
     day: NaiveDate,
@@ -244,7 +244,7 @@ pub async fn build_nowcast(
     let cutoff_utc = now_utc.min(end_utc);
 
     // --- observed so far (telemetry) -------------------------------------
-    let snaps_raw = db.get_telemetry_range(start_utc, cutoff_utc).await?;
+    let snaps_raw = engine.db.get_telemetry_range(start_utc, cutoff_utc).await?;
     let mut samples: Vec<(DateTime<Utc>, f64)> = Vec::new();
     for s in &snaps_raw {
         if let (Ok(t), Some(pv)) = (
@@ -265,10 +265,16 @@ pub async fn build_nowcast(
     let now_local = now_utc.with_timezone(&tz).naive_local();
     let cutoff_local = now_local.max(day_start_local).min(day_end_local);
 
-    // --- weather + stored predictions ------------------------------------
-    let weather = db.get_weather_forecast(day).await?;
-    let days = db.load_report_days(Some(day), Some(day)).await?;
-    let predictions: BTreeMap<String, f64> = days
+    // --- weather + daily predictions --------------------------------------
+    let weather = engine.db.get_weather_forecast(day).await?;
+    // Same prediction source as /api/report: recalculated live from the
+    // stored weather. (Deployments may not persist `pv_forecast_energy`
+    // rows at all — the scheduler only refreshes weather/FS snapshots.)
+    let report = engine
+        .recalculate_report_data(Some(day), Some(day))
+        .await?;
+    let predictions: BTreeMap<String, f64> = report
+        .days
         .first()
         .map(|d| d.predictions.clone())
         .unwrap_or_default();
@@ -303,7 +309,7 @@ pub async fn build_nowcast(
             ),
             None => (
                 None,
-                Some("no stored daily forecast for the requested calculator"),
+                Some("no daily forecast available for the requested calculator"),
             ),
         }
     } else {
@@ -496,7 +502,7 @@ mod tests {
         };
         let (nc, reason) = compute_nowcast(1.0, None, shares);
         assert!(nc.is_none());
-        assert!(reason.unwrap().contains("no stored daily forecast"));
+        assert!(reason.unwrap().contains("no daily forecast"));
     }
 
     #[test]

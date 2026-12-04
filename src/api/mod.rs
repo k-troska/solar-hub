@@ -426,7 +426,7 @@ async fn api_nowcast(
         .filter(|s| !s.is_empty())
         .unwrap_or(crate::nowcast::DEFAULT_CALCULATOR);
     let resp = crate::nowcast::build_nowcast(
-        &state.engine.db,
+        &state.engine,
         &state.engine.config.location.timezone,
         today,
         day,
