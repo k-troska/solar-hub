@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use solar_hub::api::build_router;
 use solar_hub::config::AppConfig;
-use solar_hub::db::models::{ForecastSolarInput, WeatherHourInput};
+use solar_hub::db::models::{ForecastSolarInput, TelemetrySnapshot, WeatherHourInput};
 use solar_hub::db::Database;
 use solar_hub::forecast::SolarEngine;
 use solar_hub::sigen::gateway::{RegisterWriteRequest, SocControlRequest};
@@ -238,6 +238,104 @@ async fn test_sqlite_dedup_and_api_routes() {
     let v: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(v["summary"]["total_days"], 1);
     assert_eq!(v["summary"]["days_with_actual"], 1);
+}
+
+#[tokio::test]
+async fn test_nowcast_endpoint_smoke() {
+    let (port, _srv) = spawn_mock_modbus().await;
+    let mut cfg = AppConfig::default();
+    cfg.sigen.host = "127.0.0.1".to_string();
+    cfg.sigen.port = port;
+    cfg.sigen.inter_frame_delay_ms = 0;
+    cfg.sigen.allow_writes = false;
+    cfg.location.timezone = "UTC".to_string();
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let today = chrono::Utc::now().date_naive();
+
+    // 24 h of synthetic weather with daytime GTI.
+    let hours: Vec<WeatherHourInput> = (0..24)
+        .map(|h| WeatherHourInput {
+            time: format!("{}T{:02}:00", today.format("%Y-%m-%d"), h),
+            temperature_2m: Some(5.0),
+            precipitation_probability: None,
+            cloud_cover: None,
+            cloud_cover_low: None,
+            cloud_cover_mid: None,
+            cloud_cover_high: None,
+            wind_speed_10m: None,
+            shortwave_radiation: None,
+            direct_normal_irradiance: None,
+            diffuse_radiation: None,
+            global_tilted_irradiance: Some(if (8..16).contains(&h) { 400.0 } else { 0.0 }),
+        })
+        .collect();
+    let (wx_id, _created) = db
+        .save_weather_forecast(today, 50.0, 10.0, None, None, &hours)
+        .await
+        .unwrap();
+    db.save_pv_prediction(wx_id, "pvlib_irradiance_custom", 3.0)
+        .await
+        .unwrap();
+
+    // Three telemetry samples over the last two minutes at 2 kW.
+    let now = chrono::Utc::now();
+    for mins in [2, 1, 0] {
+        let t = now - chrono::Duration::minutes(mins);
+        db.save_telemetry_snapshot(&TelemetrySnapshot {
+            recorded_at: t.to_rfc3339(),
+            pv_power_kw: Some(2.0),
+            battery_power_kw: None,
+            grid_power_kw: None,
+            house_load_kw: None,
+            battery_soc_percent: None,
+            pv_daily_kwh: None,
+            grid_status: None,
+            ems_work_mode: None,
+        })
+        .await
+        .unwrap();
+    }
+
+    let catalog = Arc::new(RegisterCatalog::load_embedded().unwrap());
+    let gw = Arc::new(SigenGateway::new(cfg.sigen.clone(), catalog));
+    let engine = Arc::new(SolarEngine::new(cfg, db, gw));
+    let app = build_router(engine);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/nowcast?detail=true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["date"], today.format("%Y-%m-%d").to_string());
+    assert_eq!(v["algorithm"], "pvlib_irradiance_custom");
+    assert!(v["observed_kwh"].as_f64().unwrap() > 0.0);
+    assert!(v["nowcast_kwh"].as_f64().is_some());
+    assert!(v["daily_forecast_kwh"]["pvlib_irradiance_custom"]
+        .as_f64()
+        .unwrap() > 0.0);
+    let hourly = v["hourly"].as_array().unwrap();
+    assert_eq!(hourly.len(), 24);
+
+    // Invalid date -> 400 (validation), not a panic.
+    let res_bad = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/nowcast?date=not-a-date")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_bad.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

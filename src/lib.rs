@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod forecast;
+pub mod nowcast;
 pub mod sigen;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
