@@ -95,6 +95,18 @@ pub struct HistoryQuery {
     pub hours: Option<i64>,
 }
 
+#[derive(Deserialize)]
+pub struct NowcastQuery {
+    /// Target date (YYYY-MM-DD); defaults to today in the site timezone.
+    pub date: Option<String>,
+    /// Which stored calculator prediction anchors the estimate
+    /// (default: `pvlib_irradiance_custom`).
+    pub calculator: Option<String>,
+    /// Include a per-hour GTI / observed breakdown (`?detail=true`).
+    #[serde(default)]
+    pub detail: bool,
+}
+
 fn parse_opt_date(raw: Option<&str>) -> AppResult<Option<NaiveDate>> {
     let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
@@ -397,6 +409,36 @@ fn mime_for(path: &str) -> &'static str {
     }
 }
 
+/// GET /api/nowcast — intraday PV estimate: telemetry observed so far plus
+/// the daily forecast scaled by the remaining GTI shape. All logic lives in
+/// the self-contained `crate::nowcast` module (see its removal checklist);
+/// this handler is pure wiring.
+async fn api_nowcast(
+    State(state): State<AppState>,
+    Query(q): Query<NowcastQuery>,
+) -> AppResult<Json<Value>> {
+    let today = state.engine.today_local();
+    let day = parse_opt_date(q.date.as_deref())?.unwrap_or(today);
+    let algorithm = q
+        .calculator
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(crate::nowcast::DEFAULT_CALCULATOR);
+    let resp = crate::nowcast::build_nowcast(
+        &state.engine.db,
+        &state.engine.config.location.timezone,
+        today,
+        day,
+        algorithm,
+        q.detail,
+    )
+    .await?;
+    Ok(Json(
+        serde_json::to_value(resp).map_err(|e| AppError::Internal(e.to_string()))?,
+    ))
+}
+
 pub fn build_router(engine: Arc<SolarEngine>) -> Router {
     let state = AppState { engine };
     Router::new()
@@ -404,6 +446,7 @@ pub fn build_router(engine: Arc<SolarEngine>) -> Router {
         .route("/api/config", get(api_config))
         .route("/api/report", get(api_report))
         .route("/api/days/{date}", get(api_day_details))
+        .route("/api/nowcast", get(api_nowcast))
         .route("/api/fetch-time", get(api_fetch_time))
         .route("/api/forecast", post(api_forecast))
         .route("/api/fetch", post(api_fetch))

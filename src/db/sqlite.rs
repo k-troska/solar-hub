@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{json, Value};
 use sqlx::{Row, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
@@ -783,6 +783,42 @@ pub async fn get_telemetry_history(
          ORDER BY recorded_at ASC",
     )
     .bind(&modifier)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| TelemetrySnapshot {
+            recorded_at: r.get("recorded_at"),
+            pv_power_kw: r.get("pv_power_kw"),
+            battery_power_kw: r.get("battery_power_kw"),
+            grid_power_kw: r.get("grid_power_kw"),
+            house_load_kw: r.get("house_load_kw"),
+            battery_soc_percent: r.get("battery_soc_percent"),
+            pv_daily_kwh: r.get("pv_daily_kwh"),
+            grid_status: r.get("grid_status"),
+            ems_work_mode: r.get("ems_work_mode"),
+        })
+        .collect())
+}
+
+pub async fn get_telemetry_range(
+    pool: &SqlitePool,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> AppResult<Vec<TelemetrySnapshot>> {
+    // recorded_at is stored as RFC 3339 UTC text; identically shaped strings
+    // sort chronologically, so a plain TEXT range comparison is safe.
+    let rows = sqlx::query(
+        "SELECT CAST(recorded_at AS TEXT) AS recorded_at, pv_power_kw, battery_power_kw,
+                grid_power_kw, house_load_kw, battery_soc_percent, pv_daily_kwh,
+                grid_status, ems_work_mode
+         FROM sigen_telemetry_snapshots
+         WHERE recorded_at >= ? AND recorded_at <= ?
+         ORDER BY recorded_at ASC",
+    )
+    .bind(start.to_rfc3339())
+    .bind(end.to_rfc3339())
     .fetch_all(pool)
     .await?;
 

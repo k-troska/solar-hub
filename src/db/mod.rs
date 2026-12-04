@@ -2,7 +2,7 @@ pub mod models;
 pub mod postgres;
 pub mod sqlite;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use sqlx::{PgPool, SqlitePool};
 use std::path::Path;
@@ -217,6 +217,20 @@ impl Database {
         match self {
             Database::Sqlite(pool) => sqlite::get_telemetry_history(pool, hours).await,
             Database::Postgres(pool) => postgres::get_telemetry_history(pool, hours).await,
+        }
+    }
+
+    /// Telemetry snapshots with `recorded_at` in `[start, end]` (UTC),
+    /// ascending. Generic helper — used by the nowcast module, useful for
+    /// any backfill/evaluation tooling.
+    pub async fn get_telemetry_range(
+        &self,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> AppResult<Vec<TelemetrySnapshot>> {
+        match self {
+            Database::Sqlite(pool) => sqlite::get_telemetry_range(pool, start, end).await,
+            Database::Postgres(pool) => postgres::get_telemetry_range(pool, start, end).await,
         }
     }
 }

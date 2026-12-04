@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{json, Value};
 use sqlx::{PgPool, Row};
 use std::collections::{BTreeMap, BTreeSet};
@@ -764,6 +764,40 @@ pub async fn get_telemetry_history(
          ORDER BY recorded_at ASC",
     )
     .bind(hrs.to_string())
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| TelemetrySnapshot {
+            recorded_at: r.get("recorded_at"),
+            pv_power_kw: r.get("pv_power_kw"),
+            battery_power_kw: r.get("battery_power_kw"),
+            grid_power_kw: r.get("grid_power_kw"),
+            house_load_kw: r.get("house_load_kw"),
+            battery_soc_percent: r.get("battery_soc_percent"),
+            pv_daily_kwh: r.get("pv_daily_kwh"),
+            grid_status: r.get("grid_status"),
+            ems_work_mode: r.get("ems_work_mode"),
+        })
+        .collect())
+}
+
+pub async fn get_telemetry_range(
+    pool: &PgPool,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> AppResult<Vec<TelemetrySnapshot>> {
+    let rows = sqlx::query(
+        "SELECT to_char(recorded_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS recorded_at,
+                pv_power_kw, battery_power_kw, grid_power_kw, house_load_kw,
+                battery_soc_percent, pv_daily_kwh, grid_status, ems_work_mode
+         FROM sigen_telemetry_snapshots
+         WHERE recorded_at >= $1 AND recorded_at <= $2
+         ORDER BY recorded_at ASC",
+    )
+    .bind(start)
+    .bind(end)
     .fetch_all(pool)
     .await?;
 
