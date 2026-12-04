@@ -23,7 +23,7 @@
 //! # Extending / changing the method
 //!
 //! All math lives in [`service`] as pure functions over plain inputs
-//! (snapshots, hourly weather, stored predictions). To swap the method
+//! (snapshots, hourly weather, live-recalculated predictions). To swap the method
 //! (e.g. a fitted `a × GTI_remaining` model, or a trained regressor), add a
 //! function there and branch in [`build_nowcast`] — the HTTP contract in
 //! [`model`] and the API wiring stay untouched. New response fields should be
