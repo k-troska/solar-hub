@@ -13,6 +13,14 @@ pub struct WeatherHourInput {
     pub cloud_cover_mid: Option<i32>,
     pub cloud_cover_high: Option<i32>,
     pub wind_speed_10m: Option<f64>,
+    /// Wind direction at 10 m, degrees from which the wind blows (compass).
+    pub wind_direction_10m: Option<f64>,
+    pub wind_speed_80m: Option<f64>,
+    /// Wind direction at 80 m hub height (cloud-steering proxy), compass deg.
+    pub wind_direction_80m: Option<f64>,
+    pub wind_speed_120m: Option<f64>,
+    /// Wind direction at 120 m, compass deg from which the wind blows.
+    pub wind_direction_120m: Option<f64>,
     pub shortwave_radiation: Option<f64>,
     pub direct_normal_irradiance: Option<f64>,
     pub diffuse_radiation: Option<f64>,
@@ -185,6 +193,11 @@ pub fn compute_weather_content_hash(rows: &[WeatherHourInput]) -> String {
                 canon_i32(r.cloud_cover_mid),
                 canon_i32(r.cloud_cover_high),
                 canon_f64(r.wind_speed_10m),
+                canon_f64(r.wind_direction_10m),
+                canon_f64(r.wind_speed_80m),
+                canon_f64(r.wind_direction_80m),
+                canon_f64(r.wind_speed_120m),
+                canon_f64(r.wind_direction_120m),
                 canon_f64(r.shortwave_radiation),
                 canon_f64(r.direct_normal_irradiance),
                 canon_f64(r.diffuse_radiation),
@@ -336,5 +349,52 @@ pub fn summarize_report_days(mut days: Vec<DayRecord>) -> ReportData {
             algorithms,
         },
         days,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_row() -> WeatherHourInput {
+        WeatherHourInput {
+            time: "2026-12-10T12:00".to_string(),
+            temperature_2m: Some(3.0),
+            precipitation_probability: Some(0.0),
+            cloud_cover: Some(50),
+            cloud_cover_low: Some(40),
+            cloud_cover_mid: Some(20),
+            cloud_cover_high: Some(10),
+            wind_speed_10m: Some(4.0),
+            wind_direction_10m: None,
+            wind_speed_80m: None,
+            wind_direction_80m: None,
+            wind_speed_120m: None,
+            wind_direction_120m: None,
+            shortwave_radiation: Some(200.0),
+            direct_normal_irradiance: Some(150.0),
+            diffuse_radiation: Some(60.0),
+            global_tilted_irradiance: Some(220.0),
+        }
+    }
+
+    #[test]
+    fn weather_hash_is_stable_and_none_vs_value_differs() {
+        let a = compute_weather_content_hash(&[base_row()]);
+        let b = compute_weather_content_hash(&[base_row()]);
+        assert_eq!(a, b, "hash must be deterministic");
+
+        // Wind-vector fields participate in the hash: rows differing only in
+        // wind must get different hashes (otherwise dedup would drop the
+        // backfilled wind data as a "duplicate").
+        let mut c = base_row();
+        c.wind_direction_10m = Some(270.0);
+        let mut d = base_row();
+        d.wind_speed_80m = Some(8.5);
+        let mut e = base_row();
+        e.wind_direction_120m = Some(95.0);
+        assert_ne!(a, compute_weather_content_hash(&[c]));
+        assert_ne!(a, compute_weather_content_hash(&[d]));
+        assert_ne!(a, compute_weather_content_hash(&[e]));
     }
 }

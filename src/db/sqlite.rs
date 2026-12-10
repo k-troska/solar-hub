@@ -34,6 +34,11 @@ pub async fn initialize(pool: &SqlitePool) -> AppResult<()> {
             cloud_cover_mid INTEGER,
             cloud_cover_high INTEGER,
             wind_speed_10m REAL,
+            wind_direction_10m REAL,
+            wind_speed_80m REAL,
+            wind_direction_80m REAL,
+            wind_speed_120m REAL,
+            wind_direction_120m REAL,
             shortwave_radiation REAL,
             direct_normal_irradiance REAL,
             diffuse_radiation REAL,
@@ -98,6 +103,30 @@ pub async fn initialize(pool: &SqlitePool) -> AppResult<()> {
     for sql in stmts {
         sqlx::query(sql).execute(pool).await?;
     }
+
+    // Migration: pre-existing hourly_weather tables lack the wind-vector
+    // columns added in v0.5.0. SQLite has no ADD COLUMN IF NOT EXISTS, so
+    // check PRAGMA table_info and add only what is missing. Old rows keep
+    // NULL and load back as None.
+    let existing: Vec<String> = sqlx::query("PRAGMA table_info(hourly_weather)")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| r.get::<String, _>("name"))
+        .collect();
+    for (col, ty) in [
+        ("wind_direction_10m", "REAL"),
+        ("wind_speed_80m", "REAL"),
+        ("wind_direction_80m", "REAL"),
+        ("wind_speed_120m", "REAL"),
+        ("wind_direction_120m", "REAL"),
+    ] {
+        if !existing.iter().any(|c| c == col) {
+            sqlx::query(&format!("ALTER TABLE hourly_weather ADD COLUMN {col} {ty}"))
+                .execute(pool)
+                .await?;
+        }
+    }
     Ok(())
 }
 
@@ -105,6 +134,8 @@ async fn load_hourly_weather(pool: &SqlitePool, forecast_id: i64) -> AppResult<V
     let rows = sqlx::query(
         "SELECT hour_time, temperature_2m, precipitation_probability, cloud_cover,
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
+                wind_direction_10m, wind_speed_80m, wind_direction_80m,
+                wind_speed_120m, wind_direction_120m,
                 shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
          FROM hourly_weather
          WHERE forecast_id = ?
@@ -125,6 +156,11 @@ async fn load_hourly_weather(pool: &SqlitePool, forecast_id: i64) -> AppResult<V
             cloud_cover_mid: r.get("cloud_cover_mid"),
             cloud_cover_high: r.get("cloud_cover_high"),
             wind_speed_10m: r.get("wind_speed_10m"),
+            wind_direction_10m: r.get("wind_direction_10m"),
+            wind_speed_80m: r.get("wind_speed_80m"),
+            wind_direction_80m: r.get("wind_direction_80m"),
+            wind_speed_120m: r.get("wind_speed_120m"),
+            wind_direction_120m: r.get("wind_direction_120m"),
             shortwave_radiation: r.get("shortwave_radiation"),
             direct_normal_irradiance: r.get("direct_normal_irradiance"),
             diffuse_radiation: r.get("diffuse_radiation"),
@@ -188,8 +224,10 @@ pub async fn save_weather_forecast(
             "INSERT INTO hourly_weather (
                 forecast_id, hour_time, temperature_2m, precipitation_probability, cloud_cover,
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
+                wind_direction_10m, wind_speed_80m, wind_direction_80m,
+                wind_speed_120m, wind_direction_120m,
                 shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(forecast_id)
         .bind(&h.time)
@@ -200,6 +238,11 @@ pub async fn save_weather_forecast(
         .bind(h.cloud_cover_mid)
         .bind(h.cloud_cover_high)
         .bind(h.wind_speed_10m)
+        .bind(h.wind_direction_10m)
+        .bind(h.wind_speed_80m)
+        .bind(h.wind_direction_80m)
+        .bind(h.wind_speed_120m)
+        .bind(h.wind_direction_120m)
         .bind(h.shortwave_radiation)
         .bind(h.direct_normal_irradiance)
         .bind(h.diffuse_radiation)

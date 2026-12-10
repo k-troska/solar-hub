@@ -51,6 +51,11 @@ HOURLY_VARS = [
     "cloud_cover_mid",
     "cloud_cover_high",
     "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_speed_80m",
+    "wind_direction_80m",
+    "wind_speed_120m",
+    "wind_direction_120m",
     "shortwave_radiation",
     "direct_normal_irradiance",
     "diffuse_radiation",
@@ -65,6 +70,11 @@ HASH_ROW_FIELDS = [
     "cloud_cover_mid",
     "cloud_cover_high",
     "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_speed_80m",
+    "wind_direction_80m",
+    "wind_speed_120m",
+    "wind_direction_120m",
     "shortwave_radiation",
     "direct_normal_irradiance",
     "diffuse_radiation",
@@ -149,6 +159,25 @@ def to_rfc3339_local(naive_iso: str, tz: ZoneInfo) -> str | None:
     return dt.replace(tzinfo=tz).isoformat()
 
 
+def ensure_wind_columns(con: sqlite3.Connection) -> None:
+    """Idempotently add the v0.5.0 wind-vector columns to a pre-migration DB.
+
+    The Rust service performs the same migration at startup; this only keeps
+    the script runnable against a DB whose service has not been updated yet.
+    """
+    have = {r[1] for r in con.execute("PRAGMA table_info(hourly_weather)")}
+    for col in (
+        "wind_direction_10m",
+        "wind_speed_80m",
+        "wind_direction_80m",
+        "wind_speed_120m",
+        "wind_direction_120m",
+    ):
+        if col not in have:
+            con.execute(f"ALTER TABLE hourly_weather ADD COLUMN {col} REAL")
+    con.commit()
+
+
 def existing_dates(con: sqlite3.Connection) -> set[str]:
     return {r[0] for r in con.execute("SELECT DISTINCT date FROM weather_forecasts")}
 
@@ -204,8 +233,11 @@ def insert_day(
     cur.executemany(
         "INSERT INTO hourly_weather (forecast_id, hour_time, temperature_2m, "
         "precipitation_probability, cloud_cover, cloud_cover_low, cloud_cover_mid, "
-        "cloud_cover_high, wind_speed_10m, shortwave_radiation, direct_normal_irradiance, "
-        "diffuse_radiation, global_tilted_irradiance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "cloud_cover_high, wind_speed_10m, wind_direction_10m, wind_speed_80m, "
+        "wind_direction_80m, wind_speed_120m, wind_direction_120m, "
+        "shortwave_radiation, direct_normal_irradiance, "
+        "diffuse_radiation, global_tilted_irradiance) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             (
                 fid,
@@ -215,6 +247,11 @@ def insert_day(
                 *(int(r[f]) if r.get(f) is not None else None for f in
                   ("cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")),
                 r.get("wind_speed_10m"),
+                r.get("wind_direction_10m"),
+                r.get("wind_speed_80m"),
+                r.get("wind_direction_80m"),
+                r.get("wind_speed_120m"),
+                r.get("wind_direction_120m"),
                 r.get("shortwave_radiation"),
                 r.get("direct_normal_irradiance"),
                 r.get("diffuse_radiation"),
@@ -272,6 +309,8 @@ def main() -> int:
         return 1
 
     con = sqlite3.connect(args.db, timeout=30)
+    if not args.dry_run:
+        ensure_wind_columns(con)
     try:
         have = existing_dates(con)
     except sqlite3.OperationalError:

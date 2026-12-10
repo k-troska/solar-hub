@@ -168,6 +168,11 @@ async fn test_sqlite_dedup_and_api_routes() {
         cloud_cover_mid: Some(10),
         cloud_cover_high: Some(10),
         wind_speed_10m: Some(2.0),
+        wind_direction_10m: Some(270.0),
+        wind_speed_80m: Some(8.0),
+        wind_direction_80m: Some(275.0),
+        wind_speed_120m: Some(9.5),
+        wind_direction_120m: Some(278.0),
         shortwave_radiation: Some(300.0),
         direct_normal_irradiance: Some(400.0),
         diffuse_radiation: Some(100.0),
@@ -185,6 +190,19 @@ async fn test_sqlite_dedup_and_api_routes() {
     assert!(created1);
     assert!(!created2);
     assert_eq!(id1, id2);
+
+    // Wind-vector columns must round-trip through save/load.
+    let rec = db
+        .get_weather_forecast(date)
+        .await
+        .unwrap()
+        .expect("forecast stored");
+    let h0 = rec.hourly.first().expect("hourly row");
+    assert_eq!(h0.wind_direction_10m, Some(270.0));
+    assert_eq!(h0.wind_speed_80m, Some(8.0));
+    assert_eq!(h0.wind_direction_80m, Some(275.0));
+    assert_eq!(h0.wind_speed_120m, Some(9.5));
+    assert_eq!(h0.wind_direction_120m, Some(278.0));
 
     db.save_real_production(date, 4.5, Some("test")).await.unwrap();
     let _ = db
@@ -264,6 +282,11 @@ async fn test_nowcast_endpoint_smoke() {
             cloud_cover_mid: None,
             cloud_cover_high: None,
             wind_speed_10m: None,
+            wind_direction_10m: None,
+            wind_speed_80m: None,
+            wind_direction_80m: None,
+            wind_speed_120m: None,
+            wind_direction_120m: None,
             shortwave_radiation: None,
             direct_normal_irradiance: None,
             diffuse_radiation: None,
