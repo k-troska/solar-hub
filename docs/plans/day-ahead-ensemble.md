@@ -1,11 +1,37 @@
 # Plan: Day-Ahead Ensemble Forecasting
 
-Status: PROPOSED (Phase 0 not yet run)
-Mission fit: core — this targets the 12–72 h day-ahead horizon defined in
-`README.md § Mission`. Satellite-kt nowcasting (B0) was dropped: it only helps
-at <12 h lead (day-ahead residual correlation measured at r=+0.20, needs >0.5).
+Status: Phase 0 RUN 2026-12-11 — **FAILED THE GATE on current data** (see
+Phase 0 Results below). Recommendation: do not ship an ensemble calculator
+now; optionally run the cheap run-tagged prospective collector to test the
+3–7 day hypothesis later; pursue load forecasting instead.
 
-## Why ensembles
+## Phase 0 Results (executed 2026-12-11, winter n=38, ported champion physics)
+
+API facts corrected vs this plan's assumptions: per-member ensemble history is
+kept only ~3 days on the free API; long history exists only for pre-computed
+means via `models=<model>_ensemble_mean` on the ensemble endpoint (ECMWF mean:
+full cloud layers + `shortwave_radiation_spread` since Mar 2026; ICON/GFS means
+lack cloud layers).
+
+Ran `pvlib_irradiance_custom` (Python port validated to 0.017 kWh/day vs the
+Rust output) on ECMWF ensemble-mean cloud layers vs the deployed champion on
+the same 38 labeled days:
+- champion (Open-Meteo blend hindcast): **2.23 kWh MAE**
+- ECMWF ensemble-mean: **3.07 kWh MAE** (LOO-recalibrated 3.16; bias ≈ 0 — the
+  error is variance, not bias)
+- 50/50 blend 2.51, 25%-weight 2.29 — blends do not help either
+- systematic failure: ensemble mean over-predicts dark days (member-mean cloud
+  smoothing vs our nonlinear cloud transmittance); confounded by ECMWF 0.25°
+  grid vs the blend's ~2 km
+- spread → uncertainty bands: corr(spread, |champion error|) = +0.11 — not
+  usable at current lead times
+- true 3–7 day lead advantage is UNTESTABLE from archives (no run-time/lead
+  retention); only prospective run-tagged collection could test it (~2 req/day,
+  mean+spread only, ≥8 weeks)
+
+Scripts: `scratch/pv_backdata/phase0_ensemble.py`, `phase0b_ensmean.py`.
+
+## Why ensembles (original rationale, kept for context)
 
 `pvlib_irradiance_custom` MAE (2.26 kWh, winter n=37) is dominated by
 single-model NWP error: we ingest exactly one deterministic Open-Meteo blend.
