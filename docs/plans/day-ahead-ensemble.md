@@ -31,6 +31,29 @@ the same 38 labeled days:
 
 Scripts: `scratch/pv_backdata/phase0_ensemble.py`, `phase0b_ensmean.py`.
 
+## Phase 0c: multi-model deterministic blend — also FAILED (2026-12-11)
+
+Per-model hindcasts (historical-forecast API `models=`, ported champion
+physics, same 38 days): icon_seamless **2.20**, ecmwf_ifs025 2.97,
+meteofrance_seamless 3.28, gfs_seamless 4.83 (bias +3.08). Champion
+(best_match) 2.23 — best_match effectively tracks ICON. Every blend was
+worse (icon+ecmwf 2.42; +gfs 2.94; 4-model 2.99; 50/50 champion+blend 2.49;
+weight grid optimum = icon 100%). Blending only decorrelates when models are
+of comparable skill; here the weak models drag ICON down. Script:
+`scratch/pv_backdata/phase0c_multimodel.py`.
+
+## Alternative per-layer cloud sources (research 2026-12-11)
+
+- MET Norway locationforecast 2.0 (verified at site): `cloud_area_fraction_
+  low/medium/high` + air_temperature + wind_speed — exactly the champion
+  physics inputs; hourly steps to ~60 h (2.5 d, covers mission horizon), 6-h
+  to 10 d; hourly updates; free, no key (UA header); NO archive (Nordic/
+  Arctic Thredds only) → prospective collection only.
+- DWD Open Data: raw ICON-D2 GRIB2 (2.2 km, hourly, incl. Poland) — free but
+  needs GRIB parsing; Open-Meteo already repackages it as `icon_seamless`.
+- Commercial (keys): Tomorrow.io (per-layer clouds), Visual Crossing /
+  OpenWeather One Call (total cloud only).
+
 ## Why ensembles (original rationale, kept for context)
 
 `pvlib_irradiance_custom` MAE (2.26 kWh, winter n=37) is dominated by
