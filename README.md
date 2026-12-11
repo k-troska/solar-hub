@@ -4,6 +4,22 @@ Unified Rust service combining a **Sigenergy Modbus TCP gateway**, **solar PV fo
 
 ---
 
+## Mission
+
+Solar Hub exists to:
+
+1. **Gather** every useful signal from the PV installation — inverter telemetry (Modbus), weather forecasts, real production records, and supporting observations.
+2. **Manage** the installation safely — register access with write-gating as the default posture.
+3. **Forecast** what will be generated and consumed in the near future — **the 1–3 day (12–72 h) horizon is the core requirement**.
+
+Priority filter for new work: forecasting features must earn their place at ≥12 h lead time,
+or close a data gap that enables day-ahead accuracy (collecting cheap data — e.g. wind
+vectors — is welcome even before it is used). Intraday tools (0–12 h, e.g. `/api/nowcast`)
+are secondary conveniences, not the goal. Consumption (house load) forecasting is an
+explicit part of the mission and not yet implemented.
+
+---
+
 ## Features
 - **Full Sigenergy Modbus V2.7 Support**: Embedded 279-register catalog (Plant Slave `247` + Inverter/Charger Slave `1`), serialized async TCP access with inter-frame pacing and short-TTL caching.
 - **Read-Only by Default**: Inverter writes are disabled (`sigen.allow_writes: false`) and Start/Stop registers (`40000`, `40500`, `41000`, `42000`) are additionally guarded behind `allow_dangerous_writes: false`.

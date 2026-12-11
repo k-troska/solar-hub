@@ -3,7 +3,9 @@
 This document is the project-level operating guide for `solar-hub` contributors and AI agents.
 
 ## Mission & Architecture
-`solar-hub` is a unified Rust service that combines:
+`solar-hub` exists to (1) **gather** all data from the PV installation (Modbus telemetry, weather forecasts, real production), (2) **manage** the installation safely (write-gated register access), and (3) **forecast generation and consumption for the near future — the 1–3 day (12–72 h) horizon is the core requirement**. New forecasting features must demonstrate value at ≥12 h lead time (day-ahead), or be pure data-collection closing a gap toward that goal; intraday (0–12 h) improvements such as `/api/nowcast` are secondary conveniences. Consumption/load forecasting is in-mission but not yet implemented.
+
+Architecturally, `solar-hub` is a unified Rust service combining:
 1. **Sigenergy Modbus TCP Gateway** (`src/sigen/`): Single serialized connection to the inverter (`tokio::sync::Mutex`, inter-frame pacing, short-TTL cache) exposing all 279 registers in `assets/sigen_register_map.json`.
 2. **Solar PV Forecasting Engine** (`src/forecast/`): Pure-Rust NOAA solar position, Haurwitz/Erbs clear-sky, Hay-Davies POA transposition, Faiman cell temperature, and PVWatts DC power, paired with Open-Meteo and Forecast.Solar APIs.
 3. **Dual Database Layer** (`src/db/`): Runtime-selectable SQLite or PostgreSQL via `sqlx` with SHA-256 `content_hash` snapshot deduplication.
