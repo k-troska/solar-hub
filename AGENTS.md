@@ -22,6 +22,10 @@ Architecturally, `solar-hub` is a unified Rust service combining:
 - `src/api/mod.rs` & `frontend/`: HTTP endpoints, embedded assets, and background scheduler.
 - `src/nowcast/`: `mod.rs` (docs + removal checklist), `model.rs` (response shapes), `service.rs` (pure nowcast math + assembly).
 - `Containerfile`, `compose.yaml`, `deploy/podman/`, `.github/workflows/container.yml`.
+- `docs/pocs/README.md`: archive of every forecast proof-of-concept (method,
+  measured results, verdict) — check it before prototyping any forecast idea.
+- `tools/analysis/`: Python scripts reproducing those POCs (inputs via
+  `POC_DATA` dir, coordinates via `SITE_LAT`/`SITE_LON` env — never hardcoded).
 
 ## Version Control & Semantic Versioning 2.0.0
 All changes must adhere to [Semantic Versioning 2.0.0](https://semver.org/) (`MAJOR.MINOR.PATCH`).
