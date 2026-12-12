@@ -3,8 +3,8 @@
 One file per proof-of-concept, with methodology, results tables, and a verdict —
 so we never re-run what has already been settled. Scripts live in
 `tools/analysis/`; results quoted here are real runs against production data
-(winter 2026, site: Central Poland-area installation — see production config for
-coordinates, never put them in this directory).
+(winter 2026, 38 labeled days at the deployment site — coordinates live only
+in the untracked production config, never in this directory).
 
 ## Shared harness
 
