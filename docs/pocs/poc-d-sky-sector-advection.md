@@ -3,7 +3,7 @@
 **Status: UNPROVEN but promising — the advection signal is real at kt level;
 daily-kWh gain over POC A is within noise at n=14. Re-test in spring.**
 Run 2026-12-11. Scripts: `tools/analysis/phase1_fetch_ring.py` (data),
-`phase1_skysector.py` (analysis). Results CSV: scratch `phase1_results.csv`.
+`phase1_skysector.py` (analysis). Results CSV: `poc-d-results.csv` (this directory).
 
 ## Question
 
