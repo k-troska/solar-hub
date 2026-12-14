@@ -27,6 +27,24 @@ Architecturally, `solar-hub` is a unified Rust service combining:
 - `tools/analysis/`: Python scripts reproducing those POCs (inputs via
   `POC_DATA` dir, coordinates via `SITE_LAT`/`SITE_LON` env — never hardcoded).
 
+## Data Collection Window & Backfill Policy
+- The scheduler fetches weather for **today through `today + scheduler.days_ahead`**
+  (default 1) every `forecast_interval_secs`. Today's earlier hours are refetched
+  on purpose (nowcast and intra-day re-forecast need them); there is **no
+  automatic fetch of past days**. Forecast.Solar is intentionally prefetched up
+  to 8 days ahead as outage insurance (the API cannot serve past dates).
+- Actual PV production is auto-captured once per day after sunset for the
+  current day only; history exists solely because the hub was running.
+- **Backfill rule:** manual backfills (`POST /api/fetch` with an explicit
+  `date`, or the MCP `fetch_daily_data`/`update_forecast` tools) must stay
+  within the window where real production data exists (telemetry capture start
+  onward). Weather snapshots without matching actual-production labels are
+  forecast research dead-weight — do not fetch past data beyond that window.
+- Snow research data (v0.6.0): `hourly_weather.snowfall`/`snow_depth` (cm / m,
+  Open-Meteo) are recorded for the standard window only, on purpose — snow-loss
+  models need forecast snow paired with same-day production, which only exists
+  inside the window above.
+
 ## Version Control & Semantic Versioning 2.0.0
 All changes must adhere to [Semantic Versioning 2.0.0](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 The version is maintained in **both** `Cargo.toml` (`version = "..."`) and `VERSION`, and enforced by `version_tests::cargo_and_version_file_match_semver` in `src/lib.rs`.
