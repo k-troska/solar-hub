@@ -394,6 +394,8 @@ mod tests {
             direct_normal_irradiance: None,
             diffuse_radiation: None,
             global_tilted_irradiance: gti,
+            snowfall: None,
+            snow_depth: None,
         }
     }
 

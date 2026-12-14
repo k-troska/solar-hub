@@ -25,6 +25,12 @@ pub struct WeatherHourInput {
     pub direct_normal_irradiance: Option<f64>,
     pub diffuse_radiation: Option<f64>,
     pub global_tilted_irradiance: Option<f64>,
+    /// Hourly snowfall, cm water-equivalent (Open-Meteo `snowfall`).
+    /// Collected for snow-cover loss research; not consumed by any calculator yet.
+    pub snowfall: Option<f64>,
+    /// Ground snow depth in metres (Open-Meteo `snow_depth`). Collected for
+    /// snow-cover loss research; not consumed by any calculator yet.
+    pub snow_depth: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +208,8 @@ pub fn compute_weather_content_hash(rows: &[WeatherHourInput]) -> String {
                 canon_f64(r.direct_normal_irradiance),
                 canon_f64(r.diffuse_radiation),
                 canon_f64(r.global_tilted_irradiance),
+                canon_f64(r.snowfall),
+                canon_f64(r.snow_depth),
             ])
         })
         .collect();
@@ -375,6 +383,8 @@ mod tests {
             direct_normal_irradiance: Some(150.0),
             diffuse_radiation: Some(60.0),
             global_tilted_irradiance: Some(220.0),
+            snowfall: None,
+            snow_depth: None,
         }
     }
 
@@ -393,8 +403,14 @@ mod tests {
         d.wind_speed_80m = Some(8.5);
         let mut e = base_row();
         e.wind_direction_120m = Some(95.0);
+        let mut f = base_row();
+        f.snowfall = Some(1.5);
+        let mut g = base_row();
+        g.snow_depth = Some(0.06);
         assert_ne!(a, compute_weather_content_hash(&[c]));
         assert_ne!(a, compute_weather_content_hash(&[d]));
         assert_ne!(a, compute_weather_content_hash(&[e]));
+        assert_ne!(a, compute_weather_content_hash(&[f]));
+        assert_ne!(a, compute_weather_content_hash(&[g]));
     }
 }

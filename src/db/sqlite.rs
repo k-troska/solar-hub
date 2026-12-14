@@ -43,6 +43,8 @@ pub async fn initialize(pool: &SqlitePool) -> AppResult<()> {
             direct_normal_irradiance REAL,
             diffuse_radiation REAL,
             global_tilted_irradiance REAL,
+            snowfall REAL,
+            snow_depth REAL,
             FOREIGN KEY (forecast_id) REFERENCES weather_forecasts(id)
         )",
         "CREATE TABLE IF NOT EXISTS pv_forecast_energy (
@@ -105,9 +107,9 @@ pub async fn initialize(pool: &SqlitePool) -> AppResult<()> {
     }
 
     // Migration: pre-existing hourly_weather tables lack the wind-vector
-    // columns added in v0.5.0. SQLite has no ADD COLUMN IF NOT EXISTS, so
-    // check PRAGMA table_info and add only what is missing. Old rows keep
-    // NULL and load back as None.
+    // columns added in v0.5.0 and the snow columns added in v0.6.0. SQLite
+    // has no ADD COLUMN IF NOT EXISTS, so check PRAGMA table_info and add
+    // only what is missing. Old rows keep NULL and load back as None.
     let existing: Vec<String> = sqlx::query("PRAGMA table_info(hourly_weather)")
         .fetch_all(pool)
         .await?
@@ -120,6 +122,8 @@ pub async fn initialize(pool: &SqlitePool) -> AppResult<()> {
         ("wind_direction_80m", "REAL"),
         ("wind_speed_120m", "REAL"),
         ("wind_direction_120m", "REAL"),
+        ("snowfall", "REAL"),
+        ("snow_depth", "REAL"),
     ] {
         if !existing.iter().any(|c| c == col) {
             sqlx::query(&format!("ALTER TABLE hourly_weather ADD COLUMN {col} {ty}"))
@@ -136,7 +140,8 @@ async fn load_hourly_weather(pool: &SqlitePool, forecast_id: i64) -> AppResult<V
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
                 wind_direction_10m, wind_speed_80m, wind_direction_80m,
                 wind_speed_120m, wind_direction_120m,
-                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
+                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance,
+                snowfall, snow_depth
          FROM hourly_weather
          WHERE forecast_id = ?
          ORDER BY hour_time ASC",
@@ -165,6 +170,8 @@ async fn load_hourly_weather(pool: &SqlitePool, forecast_id: i64) -> AppResult<V
             direct_normal_irradiance: r.get("direct_normal_irradiance"),
             diffuse_radiation: r.get("diffuse_radiation"),
             global_tilted_irradiance: r.get("global_tilted_irradiance"),
+            snowfall: r.get("snowfall"),
+            snow_depth: r.get("snow_depth"),
         })
         .collect())
 }
@@ -226,8 +233,9 @@ pub async fn save_weather_forecast(
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
                 wind_direction_10m, wind_speed_80m, wind_direction_80m,
                 wind_speed_120m, wind_direction_120m,
-                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance,
+                snowfall, snow_depth
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(forecast_id)
         .bind(&h.time)
@@ -247,6 +255,8 @@ pub async fn save_weather_forecast(
         .bind(h.direct_normal_irradiance)
         .bind(h.diffuse_radiation)
         .bind(h.global_tilted_irradiance)
+        .bind(h.snowfall)
+        .bind(h.snow_depth)
         .execute(&mut *tx)
         .await?;
     }

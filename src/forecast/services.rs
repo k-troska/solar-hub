@@ -34,7 +34,7 @@ pub async fn fetch_open_meteo(
         ("longitude", location.longitude.to_string()),
         (
             "hourly",
-            "temperature_2m,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,wind_speed_80m,wind_direction_80m,wind_speed_120m,wind_direction_120m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,global_tilted_irradiance".to_string(),
+            "temperature_2m,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,wind_speed_80m,wind_direction_80m,wind_speed_120m,wind_direction_120m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,global_tilted_irradiance,snowfall,snow_depth".to_string(),
         ),
         ("wind_speed_unit", "ms".to_string()),
         ("tilt", pv.surface_tilt.to_string()),
@@ -113,6 +113,8 @@ pub async fn fetch_open_meteo(
             direct_normal_irradiance: get_f64("direct_normal_irradiance", idx),
             diffuse_radiation: get_f64("diffuse_radiation", idx),
             global_tilted_irradiance: get_f64("global_tilted_irradiance", idx),
+            snowfall: get_f64("snowfall", idx),
+            snow_depth: get_f64("snow_depth", idx),
         });
     }
     Ok(out)

@@ -177,6 +177,8 @@ async fn test_sqlite_dedup_and_api_routes() {
         direct_normal_irradiance: Some(400.0),
         diffuse_radiation: Some(100.0),
         global_tilted_irradiance: Some(350.0),
+        snowfall: Some(1.2),
+        snow_depth: Some(0.04),
     }];
 
     let (id1, created1) = db
@@ -203,6 +205,8 @@ async fn test_sqlite_dedup_and_api_routes() {
     assert_eq!(h0.wind_direction_80m, Some(275.0));
     assert_eq!(h0.wind_speed_120m, Some(9.5));
     assert_eq!(h0.wind_direction_120m, Some(278.0));
+    assert_eq!(h0.snowfall, Some(1.2));
+    assert_eq!(h0.snow_depth, Some(0.04));
 
     db.save_real_production(date, 4.5, Some("test")).await.unwrap();
     let _ = db
@@ -291,6 +295,8 @@ async fn test_nowcast_endpoint_smoke() {
             direct_normal_irradiance: None,
             diffuse_radiation: None,
             global_tilted_irradiance: Some(if (8..16).contains(&h) { 400.0 } else { 0.0 }),
+            snowfall: None,
+            snow_depth: None,
         })
         .collect();
     let (wx_id, _created) = db

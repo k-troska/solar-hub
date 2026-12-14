@@ -42,7 +42,9 @@ pub async fn initialize(pool: &PgPool) -> AppResult<()> {
             shortwave_radiation DOUBLE PRECISION,
             direct_normal_irradiance DOUBLE PRECISION,
             diffuse_radiation DOUBLE PRECISION,
-            global_tilted_irradiance DOUBLE PRECISION
+            global_tilted_irradiance DOUBLE PRECISION,
+            snowfall DOUBLE PRECISION,
+            snow_depth DOUBLE PRECISION
         )",
         // Migration for pre-v0.5.0 databases: idempotent column adds (old rows keep NULL).
         "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS wind_direction_10m DOUBLE PRECISION",
@@ -50,6 +52,9 @@ pub async fn initialize(pool: &PgPool) -> AppResult<()> {
         "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS wind_direction_80m DOUBLE PRECISION",
         "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS wind_speed_120m DOUBLE PRECISION",
         "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS wind_direction_120m DOUBLE PRECISION",
+        // v0.6.0: snow data collection for snow-cover loss research.
+        "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS snowfall DOUBLE PRECISION",
+        "ALTER TABLE hourly_weather ADD COLUMN IF NOT EXISTS snow_depth DOUBLE PRECISION",
         "CREATE TABLE IF NOT EXISTS pv_forecast_energy (
             id SERIAL PRIMARY KEY,
             forecast_id INTEGER NOT NULL REFERENCES weather_forecasts(id),
@@ -114,7 +119,8 @@ async fn load_hourly_weather(pool: &PgPool, forecast_id: i32) -> AppResult<Vec<W
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
                 wind_direction_10m, wind_speed_80m, wind_direction_80m,
                 wind_speed_120m, wind_direction_120m,
-                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
+                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance,
+                snowfall, snow_depth
          FROM hourly_weather
          WHERE forecast_id = $1
          ORDER BY hour_time ASC",
@@ -143,6 +149,8 @@ async fn load_hourly_weather(pool: &PgPool, forecast_id: i32) -> AppResult<Vec<W
             direct_normal_irradiance: r.get("direct_normal_irradiance"),
             diffuse_radiation: r.get("diffuse_radiation"),
             global_tilted_irradiance: r.get("global_tilted_irradiance"),
+            snowfall: r.get("snowfall"),
+            snow_depth: r.get("snow_depth"),
         })
         .collect())
 }
@@ -205,8 +213,9 @@ pub async fn save_weather_forecast(
                 cloud_cover_low, cloud_cover_mid, cloud_cover_high, wind_speed_10m,
                 wind_direction_10m, wind_speed_80m, wind_direction_80m,
                 wind_speed_120m, wind_direction_120m,
-                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+                shortwave_radiation, direct_normal_irradiance, diffuse_radiation, global_tilted_irradiance,
+                snowfall, snow_depth
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
         )
         .bind(forecast_id)
         .bind(&h.time)
@@ -226,6 +235,8 @@ pub async fn save_weather_forecast(
         .bind(h.direct_normal_irradiance)
         .bind(h.diffuse_radiation)
         .bind(h.global_tilted_irradiance)
+        .bind(h.snowfall)
+        .bind(h.snow_depth)
         .execute(&mut *tx)
         .await?;
     }
